@@ -1,0 +1,21 @@
+# Entornos virtuales y Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Bases de datos locales
+*.db
+*.sqlite3
+
+# Reportes generados (OWASP ZAP, etc.)
+reportes/
+
+# Infraestructura local de laboratorio (no pertenece al código de la app)
+jenkins-docker/
+laboratorio-monitoreo/
+
+# Archivos de sistema
+__MACOSX/
+.DS_Store
