@@ -66,9 +66,12 @@ pipeline {
                       zaproxy/zap-stable zap-baseline.py \
                       -t http://localhost:5000 \
                       -r zap_reporte_seguridad.html \
+                      -J zap_reporte.json \
                       -I || true
                     docker cp zap-scan:/zap/wrk/zap_reporte_seguridad.html reportes/zap_reporte_seguridad.html || true
+                    docker cp zap-scan:/zap/wrk/zap_reporte.json reportes/zap_reporte.json || true
                     docker rm -f zap-scan || true
+                    python3 scripts/generar_reporte_zap.py || true
                 '''
             }
         }
