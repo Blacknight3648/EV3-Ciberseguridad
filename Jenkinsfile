@@ -58,13 +58,15 @@ pipeline {
             steps {
                 echo '=== Ejecutando escaneo dinamico DAST con OWASP ZAP ==='
                 sh '''
-                    mkdir -p reportes && chmod 777 reportes
-                    docker run --rm --network host \
-                      -v $(pwd)/reportes:/zap/wrk/:rw \
+                    mkdir -p reportes
+                    docker rm -f zap-scan || true
+                    docker run --name zap-scan --network host \
                       zaproxy/zap-stable zap-baseline.py \
                       -t http://localhost:5000 \
                       -r zap_reporte_seguridad.html \
                       -I || true
+                    docker cp zap-scan:/zap/wrk/zap_reporte_seguridad.html reportes/zap_reporte_seguridad.html || true
+                    docker rm -f zap-scan || true
                 '''
             }
         }
