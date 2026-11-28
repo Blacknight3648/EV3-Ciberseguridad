@@ -60,7 +60,9 @@ pipeline {
                 sh '''
                     mkdir -p reportes
                     docker rm -f zap-scan || true
+                    docker volume create zap_wrk || true
                     docker run --name zap-scan --network host \
+                      -v zap_wrk:/zap/wrk \
                       zaproxy/zap-stable zap-baseline.py \
                       -t http://localhost:5000 \
                       -r zap_reporte_seguridad.html \
