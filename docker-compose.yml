@@ -1,0 +1,9 @@
+services:
+  app-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: app-segura-eva3
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
