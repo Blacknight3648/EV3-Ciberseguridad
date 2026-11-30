@@ -1,9 +1,14 @@
-from flask import Flask, request, render_template_string, redirect, make_response
+from flask import Flask, request, render_template_string, redirect, make_response, session
 from werkzeug.security import check_password_hash
+import os
+import secrets
 import sqlite3
 import re
 
 app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Strict'
 
 def validar_usuario(usuario):
     """Lista blanca: caracteres alfanuméricos y guion bajo únicamente (3 a 20 caracteres)."""
@@ -69,10 +74,13 @@ def login():
 
         if usuarios and check_password_hash(usuarios[0]['password'], pw):
             usuario = usuarios[0]
-            resp = make_response(redirect('/dashboard'))
             # Vulnerable: Cookie de sesión en texto plano y sin flags de seguridad
-            resp.set_cookie('user_session', usuario['username'])
-            return resp
+            # resp = make_response(redirect('/dashboard'))
+            # resp.set_cookie('user_session', usuario['username'])
+            # return resp
+            session['user_session'] = usuario['username']
+            session['csrf_token'] = secrets.token_hex(16)
+            return redirect('/dashboard')
         return "<h3>Acceso denegado</h3><a href='/login'>Volver</a>", 401
 
     return '''
@@ -84,10 +92,11 @@ def login():
         </form>
     '''
 
-# --- DASHBOARD (Vulnerable a XSS y CSRF) ---
+# --- DASHBOARD (Mitigado contra XSS y CSRF) ---
 @app.route('/dashboard')
 def dashboard():
-    username = request.cookies.get('user_session')
+    # username = request.cookies.get('user_session')
+    username = session.get('user_session')
     if not username:
         return redirect('/login')
 
@@ -98,36 +107,71 @@ def dashboard():
         return redirect('/login')
     datos = datos_lista[0]
 
+    if 'csrf_token' not in session:
+        session['csrf_token'] = secrets.token_hex(16)
+
     # Vulnerabilidad XSS: render_template_string no escapa variables puestas con f-strings
-    html = f"""
-    <h1>Panel de {datos['username']}</h1>
-    <p><b>Rol:</b> {datos['rol']}</p>
-    <p><b>Biografía:</b> {datos['bio']}</p>
+    # html = f"""
+    # <h1>Panel de {datos['username']}</h1>
+    # <p><b>Rol:</b> {datos['rol']}</p>
+    # <p><b>Biografía:</b> {datos['bio']}</p>
+    # <hr>
+    # <h3>Actualizar Biografía (Objetivo CSRF)</h3>
+    # <form action="/update_bio" method="POST">
+    #     <input type="text" name="nueva_bio" placeholder="Escribe algo...">
+    #     <input type="submit" value="Guardar Cambios">
+    # </form>
+    # <br><a href="/logout">Cerrar Sesión</a>
+    # """
+    # return render_template_string(html)
+
+    # Mitigación XSS + CSRF: variables Jinja2 (auto-escape) y token CSRF oculto
+    template = """
+    <h1>Panel de {{ username }}</h1>
+    <p><b>Rol:</b> {{ rol }}</p>
+    <p><b>Biografía:</b> {{ bio }}</p>
     <hr>
-    <h3>Actualizar Biografía (Objetivo CSRF)</h3>
+    <h3>Actualizar Biografía (Protegido con CSRF)</h3>
     <form action="/update_bio" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="text" name="nueva_bio" placeholder="Escribe algo...">
         <input type="submit" value="Guardar Cambios">
     </form>
     <br><a href="/logout">Cerrar Sesión</a>
     """
-    return render_template_string(html)
+    return render_template_string(
+        template,
+        username=datos['username'],
+        rol=datos['rol'],
+        bio=datos['bio'],
+        csrf_token=session['csrf_token'],
+    )
 
 @app.route('/update_bio', methods=['POST'])
 def update_bio():
-    username = request.cookies.get('user_session')
-    if username:
-        nueva_bio = (request.form.get('nueva_bio') or '').strip()
-        # Vulnerable a CSRF: No hay token de validación
-        # db_query(f"UPDATE usuarios SET bio = '{nueva_bio}' WHERE username = '{username}'")
-        db_query("UPDATE usuarios SET bio = ? WHERE username = ?", (nueva_bio, username))
+    # username = request.cookies.get('user_session')
+    username = session.get('user_session')
+    if not username:
+        return redirect('/login')
+
+    # Vulnerable a CSRF: No hay token de validación
+    # nueva_bio = (request.form.get('nueva_bio') or '').strip()
+    # db_query(f"UPDATE usuarios SET bio = '{nueva_bio}' WHERE username = '{username}'")
+    token_enviado = request.form.get('csrf_token')
+    if not token_enviado or token_enviado != session.get('csrf_token'):
+        return "<h3>Token CSRF inválido o ausente</h3><a href='/dashboard'>Volver</a>", 403
+
+    nueva_bio = (request.form.get('nueva_bio') or '').strip()
+    db_query("UPDATE usuarios SET bio = ? WHERE username = ?", (nueva_bio, username))
     return redirect('/dashboard')
 
 @app.route('/logout')
 def logout():
-    resp = make_response(redirect('/login'))
-    resp.set_cookie('user_session', '', expires=0)
-    return resp
+    # resp = make_response(redirect('/login'))
+    # resp.set_cookie('user_session', '', expires=0)
+    # return resp
+    session.clear()
+    return redirect('/login')
 
 @app.route('/')
 def home():

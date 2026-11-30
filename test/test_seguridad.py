@@ -64,6 +64,37 @@ class TestSeguridadApp(unittest.TestCase):
         self.assertTrue(validar_password("Password123!"))
         self.assertFalse(validar_password("corta1!"))
 
+    def test_bloqueo_csrf_sin_token(self):
+        """Rechaza peticiones POST a /update_bio sin token CSRF válido (403)."""
+        self.client.post(
+            "/login",
+            data={"username": "admin", "password": "Admin1247584@"},
+        )
+        resp = self.client.post(
+            "/update_bio",
+            data={"nueva_bio": "ESTA CUENTA FUE HACKEADA"},
+        )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_escape_xss_en_dashboard_con_csrf_valido(self):
+        """Verifica que la biografía con payload XSS sea escapada al renderizarse en /dashboard."""
+        self.client.post(
+            "/login",
+            data={"username": "admin", "password": "Admin1247584@"},
+        )
+        with self.client.session_transaction() as sess:
+            token = sess["csrf_token"]
+
+        resp = self.client.post(
+            "/update_bio",
+            data={"nueva_bio": "<script>alert(1)</script>", "csrf_token": token},
+            follow_redirects=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertNotIn("<script>alert(1)</script>", html)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", html)
+
 
 if __name__ == "__main__":
     unittest.main()
