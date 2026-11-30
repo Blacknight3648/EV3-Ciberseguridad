@@ -1,4 +1,5 @@
 from flask import Flask, request, render_template_string, redirect, make_response
+from werkzeug.security import check_password_hash
 import sqlite3
 import re
 
@@ -58,10 +59,15 @@ def login():
         #query = f"SELECT * FROM usuarios WHERE username = '{user}' AND password = '{pw}'"
         #usuarios = db_query(query)
 
-        query = "SELECT * FROM usuarios WHERE username = ? AND password = ?"
-        usuarios = db_query(query, (user, pw))
+        # Legacy sin hash (comparación en texto plano):
+        # query = "SELECT * FROM usuarios WHERE username = ? AND password = ?"
+        # usuarios = db_query(query, (user, pw))
+        # if usuarios:
 
-        if usuarios:
+        query = "SELECT * FROM usuarios WHERE username = ?"
+        usuarios = db_query(query, (user,))
+
+        if usuarios and check_password_hash(usuarios[0]['password'], pw):
             usuario = usuarios[0]
             resp = make_response(redirect('/dashboard'))
             # Vulnerable: Cookie de sesión en texto plano y sin flags de seguridad

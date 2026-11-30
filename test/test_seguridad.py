@@ -14,13 +14,10 @@ class TestSeguridadApp(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        # Inicializa la base de datos de prueba definida en init_db.py
+        # Regenera la base de datos de prueba con los hashes definidos en init_db.py
+        if os.path.exists("vulnerable.db"):
+            os.remove("vulnerable.db")
         crear_base_de_datos()
-        # Usuario adicional que cumple la política de 12+ caracteres, mayúscula, minúscula y especial
-        db_query(
-            "INSERT INTO usuarios (username, password, rol, bio) VALUES (?, ?, ?, ?)",
-            ("docente_seg", "ClaveSegura12!", "admin", "Usuario de prueba"),
-        )
 
     def setUp(self):
         # Cliente de pruebas de Flask sin levantar servidor real
@@ -30,7 +27,7 @@ class TestSeguridadApp(unittest.TestCase):
         """Verifica que un usuario válido con contraseña conforme a la política pueda iniciar sesión."""
         resp = self.client.post(
             "/login",
-            data={"username": "docente_seg", "password": "ClaveSegura12!"},
+            data={"username": "admin", "password": "Admin1247584@"},
             follow_redirects=False,
         )
         self.assertEqual(resp.status_code, 302)
